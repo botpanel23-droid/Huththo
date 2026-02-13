@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="si">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Payment Tracker 💰</title>
+<link rel="manifest" href="manifest.json">
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Roboto:wght@400;500&display=swap');
+
+  body {
+    font-family: 'Roboto', sans-serif;
+    background: linear-gradient(135deg, #a8edea, #fed6e3);
+    margin:0; padding:0; min-height:100vh;
+  }
+
+  header {
+    background: #4CAF50; color:white; text-align:center;
+    padding:25px; font-size:1.8em; letter-spacing:1px;
+    box-shadow:0 4px 8px rgba(0,0,0,0.2);
+    animation: slideDown 1s ease;
+  }
+
+  @keyframes slideDown {
+    from {transform: translateY(-100px); opacity:0;}
+    to {transform: translateY(0); opacity:1;}
+  }
+
+  main { padding:20px; max-width:700px; margin:auto; animation: fadeIn 1.2s ease; }
+  @keyframes fadeIn { from {opacity:0;} to {opacity:1;} }
+
+  input, button {
+    padding:12px; margin:6px 0; width:100%;
+    box-sizing:border-box; border-radius:8px; border:1px solid #ccc;
+    font-size:1em; transition:0.3s; outline:none;
+  }
+
+  input:focus { border-color:#4CAF50; box-shadow:0 0 10px rgba(76,175,80,0.3); }
+
+  button {
+    background:#4CAF50; color:white; font-weight:500; cursor:pointer;
+    box-shadow:0 4px 6px rgba(0,0,0,0.2); overflow:hidden; position:relative;
+  }
+
+  /* Button ripple effect */
+  button:after {
+    content:""; position:absolute; width:100px; height:100px;
+    background:rgba(255,255,255,0.4); display:block; border-radius:50%;
+    opacity:0; pointer-events:none; transform:scale(1);
+    transition: transform 0.5s, opacity 1s;
+  }
+
+  button:active:after {
+    transform:scale(0); opacity:1; transition:0s;
+  }
+
+  button:hover { background:#45a049; transform: translateY(-2px); }
+
+  .totals { margin-top:25px; font-size:1.2em; display:flex; justify-content:space-between; }
+
+  .total-update { animation: highlight 0.5s ease; }
+  @keyframes highlight { 0%{background:#ffff99;} 100%{background:transparent;} }
+
+  table { width:100%; border-collapse: collapse; margin-top:25px; border-radius:10px; overflow:hidden; box-shadow:0 4px 10px rgba(0,0,0,0.15); }
+  th, td { border:1px solid #ddd; padding:12px; text-align:center; background:white; transition:0.3s; }
+  th { background:#4CAF50; color:white; font-weight:500; }
+  td:hover { background:#f1f1f1; transform: scale(1.02); }
+
+  .fade-in { animation: fadeSlideIn 0.5s ease forwards; opacity:0; }
+  @keyframes fadeSlideIn { from {opacity:0; transform: translateX(-20px);} to {opacity:1; transform: translateX(0);} }
+
+  .fade-out { animation: fadeSlideOut 0.5s ease forwards; }
+  @keyframes fadeSlideOut { from {opacity:1; transform: translateX(0);} to {opacity:0; transform: translateX(100%);} }
+
+  .delete-btn { background:red; color:white; border:none; padding:6px 12px; border-radius:6px; cursor:pointer; transition:0.3s; }
+  .delete-btn:hover { background:#cc0000; transform: translateY(-2px); }
+
+</style>
+</head>
+<body>
+
+<header>Payment Tracker 💰</header>
+
+<main>
+  <input type="number" id="amount" placeholder="Enter amount (Rs)">
+  <input type="text" id="note" placeholder="Customer name or note">
+  <button onclick="addPayment()">Add Payment</button>
+
+  <div class="totals">
+    <p>Today's Total: Rs <span id="dailyTotal">0</span></p>
+    <p>All Time Total: Rs <span id="allTotal">0</span></p>
+  </div>
+
+  <table>
+    <thead>
+      <tr><th>Date</th><th>Time</th><th>Amount</th><th>Note</th><th>Action</th></tr>
+    </thead>
+    <tbody id="paymentTable"></tbody>
+  </table>
+</main>
+
+<script>
+let payments = JSON.parse(localStorage.getItem('payments')) || [];
+
+// Count-up effect for totals
+function animateValue(el, start, end, duration) {
+  let startTimestamp = null;
+  const step = (timestamp) => {
+    if (!startTimestamp) startTimestamp = timestamp;
+    const progress = Math.min((timestamp - startTimestamp) / duration, 1);
+    el.innerText = Math.floor(progress * (end - start) + start);
+    if(progress < 1) window.requestAnimationFrame(step);
+  };
+  window.requestAnimationFrame(step);
+}
+
+// Update totals
+function updateTotals() {
+  const today = new Date().toISOString().split('T')[0];
+  let dailyTotal = 0, allTotal = 0;
+  payments.forEach(p => { allTotal+=p.amount; if(p.date===today) dailyTotal+=p.amount; });
+
+  const dailyEl = document.getElementById('dailyTotal');
+  const allEl = document.getElementById('allTotal');
+  animateValue(dailyEl, parseInt(dailyEl.innerText), dailyTotal, 500);
+  animateValue(allEl, parseInt(allEl.innerText), allTotal, 500);
+
+  dailyEl.classList.add('total-update');
+  allEl.classList.add('total-update');
+  setTimeout(()=>{ dailyEl.classList.remove('total-update'); allEl.classList.remove('total-update'); },500);
+}
+
+// Render table
+function renderTable(newIndex=null, deletedIndex=null){
+  const tbody = document.getElementById('paymentTable');
+  tbody.innerHTML='';
+  payments.forEach((p,index)=>{
+    const tr = document.createElement('tr');
+    if(index===newIndex) tr.classList.add('fade-in');
+    if(index===deletedIndex) tr.classList.add('fade-out');
+    tr.innerHTML=`<td>${p.date}</td><td>${p.time}</td><td>${p.amount}</td><td>${p.note}</td>
+                  <td><button class="delete-btn" onclick="deletePayment(${index})">Delete</button></td>`;
+    tbody.appendChild(tr);
+  });
+}
+
+// Add payment
+function addPayment(){
+  const amount=parseFloat(document.getElementById('amount').value);
+  const note=document.getElementById('note').value;
+  if(!amount) return alert('Enter valid amount');
+
+  const now = new Date();
+  const payment = {date: now.toISOString().split('T')[0], time: now.toTimeString().split(' ')[0], amount, note};
+  payments.push(payment);
+  localStorage.setItem('payments', JSON.stringify(payments));
+
+  document.getElementById('amount').value='';
+  document.getElementById('note').value='';
+  updateTotals();
+  renderTable(payments.length-1);
+}
+
+// Delete payment
+function deletePayment(index){
+  if(confirm('Delete this payment?')){
+    payments.splice(index,1);
+    localStorage.setItem('payments', JSON.stringify(payments));
+    updateTotals();
+    renderTable();
+  }
+}
+
+// Initialize
+updateTotals();
+renderTable();
+
+// PWA install prompt
+let deferredPrompt;
+window.addEventListener('beforeinstallprompt', (e)=>{
+  e.preventDefault();
+  deferredPrompt=e;
+});
+</script>
+</body>
+</html>
